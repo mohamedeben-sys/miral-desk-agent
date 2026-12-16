@@ -22,6 +22,7 @@ from miral_agent.safety import (action_summary, needs_confirmation,
                                validate_open_target)
 from miral_agent.secrets_store import protect_secret, redact, unprotect_secret
 from miral_agent.uia import UIElement, format_elements, list_foreground_elements
+from miral_agent.voice import parse_transcript, pcm_to_wav, transcribe_request
 
 
 class ActionTests(unittest.TestCase):
@@ -596,6 +597,20 @@ class InspectFingerprintTests(unittest.TestCase):
         # Step 3 full frame equals the earlier full frame, so change-wait
         # ran: proof the crop fingerprint did not replace the full one.
         self.assertGreaterEqual(elapsed, 0.4)
+
+
+class VoiceTests(unittest.TestCase):
+    def test_wav_and_transcribe_request(self):
+        wav = pcm_to_wav(b"\x00\x00" * 1600)
+        self.assertTrue(wav.startswith(b"RIFF"))
+        body = transcribe_request(wav)
+        part = body["contents"][0]["parts"][1]["inlineData"]
+        self.assertEqual(part["mimeType"], "audio/wav")
+        self.assertTrue(part["data"])
+
+    def test_parse_transcript(self):
+        payload = {"candidates": [{"content": {"parts": [{"text": "افتح المفكرة"}]}}]}
+        self.assertEqual(parse_transcript(payload), "افتح المفكرة")
 
 
 if __name__ == "__main__":
