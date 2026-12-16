@@ -71,7 +71,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIsNotNone(needs_confirmation(
             Action(type="open_url", url="https://example.com"), False))
         self.assertIsNotNone(needs_confirmation(
-            Action(type="open_folder", path="/tmp"), False))
+            Action(type="open_folder", path=tempfile.gettempdir()), False))
         self.assertIsNone(needs_confirmation(
             Action(type="point", x=1, y=2), False))
         self.assertIsNone(needs_confirmation(
@@ -395,13 +395,13 @@ class SafetyGateTests(unittest.TestCase):
     def test_open_targets_allowlist_and_folder(self):
         validate_open_target(Action(type="open_app", app="المفكرة"))
         validate_open_target(Action(type="open_app", app="notepad.exe"))
-        validate_open_target(Action(type="open_folder", path="/tmp"))
+        validate_open_target(Action(type="open_folder", path=tempfile.gettempdir()))
         for bad in (Action(type="open_app", app="powershell"),
                     Action(type="open_app", app="evil.bat"),
                     Action(type="open_app", app="\\\\server\\share"),
                     Action(type="open_app", app="https://example.com/x"),
                     Action(type="open_folder", path="\\\\server\\share"),
-                    Action(type="open_folder", path="/tmp/x.lnk"),
+                    Action(type="open_folder", path=str(Path(tempfile.gettempdir()) / "x.lnk")),
                     Action(type="open_folder", path="/nonexistent-dir-xyz")):
             with self.assertRaises(ValueError, msg=str(bad)):
                 validate_open_target(bad)
