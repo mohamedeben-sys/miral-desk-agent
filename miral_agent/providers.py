@@ -26,7 +26,7 @@ PROVIDERS: list[Provider] = [
              "openai/gpt-4o-mini", True, False,
              "بوابة واحدة لنماذج كثيرة، منها Claude من Anthropic."),
     Provider("Google Gemini (متوافق)", "https://generativelanguage.googleapis.com/v1beta/openai",
-             "gemini-2.0-flash", True, False,
+             "gemini-3.8-flash", True, False,
              "نقطة Gemini المتوافقة مع OpenAI؛ اللقطات تُرسل إلى Google."),
     Provider("Anthropic Claude عبر OpenRouter", "https://openrouter.ai/api/v1",
              "anthropic/claude-sonnet-4", True, False,
