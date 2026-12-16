@@ -34,18 +34,20 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed
           --name MiralDesk main_gui.py
-      - name: Package zip
-        shell: pwsh
-        run: Compress-Archive -Path dist/MiralDesk.exe, README.md, LICENSE -DestinationPath MiralDesk-Windows.zip
-      - name: SHA256SUMS
+      - name: SHA256SUMS for exe (goes inside the zip)
         shell: pwsh
         run: |
-          $lines = @()
-          foreach ($f in @("dist/MiralDesk.exe", "MiralDesk-Windows.zip")) {
-            $hash = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-            $lines += "$hash  $(Split-Path $f -Leaf)"
-          }
-          $lines | Set-Content SHA256SUMS -Encoding ascii
+          $hash = (Get-FileHash dist/MiralDesk.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  MiralDesk.exe" | Set-Content SHA256SUMS -Encoding ascii
+          Get-Content SHA256SUMS
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/MiralDesk.exe, README.md, LICENSE, SHA256SUMS -DestinationPath MiralDesk-Windows.zip
+      - name: Append zip hash to release SHA256SUMS
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash MiralDesk-Windows.zip -Algorithm SHA256).Hash.ToLower()
+          Add-Content SHA256SUMS "$hash  MiralDesk-Windows.zip" -Encoding ascii
           Get-Content SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
