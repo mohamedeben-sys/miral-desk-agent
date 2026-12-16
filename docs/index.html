@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiralDesk — وكيل ميرال للتحكم في الكمبيوتر</title>
+<meta name="description" content="برنامج سهل التثبيت والربط: يرى الشاشة، يفهمها بنموذج رؤية، يحرّك الماوس ولوحة المفاتيح، ثم يتحقق من النتيجة.">
+<style>
+  :root{--bg:#0b1020;--card:#141b33;--text:#eef2ff;--muted:#aab6d8;--accent:#4f8cff;--accent2:#8b5cf6;--ok:#2fbf71}
+  *{box-sizing:border-box} body{margin:0;font-family:"Segoe UI",Tahoma,Arial,sans-serif;background:radial-gradient(900px 500px at 80% -10%,#24356e,transparent),var(--bg);color:var(--text)}
+  .wrap{max-width:1020px;margin:auto;padding:28px 20px 64px}
+  nav{display:flex;justify-content:space-between;align-items:center;gap:16px}
+  .logo{font-size:24px;font-weight:800}.logo span{color:var(--accent)}
+  nav a{color:var(--muted);text-decoration:none;margin-inline-start:18px}
+  .hero{text-align:center;padding:64px 0 36px}
+  h1{font-size:clamp(34px,6vw,58px);margin:0 0 14px;line-height:1.25}
+  .hero p{color:var(--muted);font-size:19px;line-height:1.9;max-width:720px;margin:auto}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:30px}
+  .btn{display:inline-block;padding:15px 26px;border-radius:14px;text-decoration:none;font-weight:700;font-size:17px}
+  .primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+  .ghost{border:1px solid #33406e;color:var(--text)}
+  .note{color:var(--muted);font-size:14px;margin-top:14px}
+  .loop{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:34px 0}
+  .loop div{background:var(--card);border:1px solid #26325c;border-radius:999px;padding:10px 18px;font-weight:700}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:26px}
+  .card{background:var(--card);border:1px solid #26325c;border-radius:18px;padding:22px;line-height:1.85}
+  .card h3{margin-top:0}.card p{color:var(--muted);margin:0}
+  h2{margin:52px 0 8px;font-size:30px}.sub{color:var(--muted);line-height:1.9}
+  ol{line-height:2.1;color:var(--muted);font-size:17px} ol b{color:var(--text)}
+  code{background:#0a0f22;border:1px solid #26325c;border-radius:8px;padding:2px 8px;direction:ltr;display:inline-block}
+  .safe{border-color:#1f5c40}.safe h3{color:var(--ok)}
+  footer{text-align:center;color:var(--muted);margin-top:60px;line-height:1.9}
+  footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <div class="logo">🤖 Miral<span>Desk</span></div>
+    <div>
+      <a href="#download">التحميل</a><a href="#install">التثبيت</a>
+      <a href="#connect">الربط</a><a href="https://github.com/mohamedeben-sys/miral-desk-agent">GitHub</a>
+    </div>
+  </nav>
+
+  <section class="hero" id="download">
+    <h1>وكيل يرى شاشتك<br>ويعمل عنك بأمان</h1>
+    <p>MiralDesk يلتقط الشاشة، يفهمها بنموذج رؤية، يقرر الخطوة التالية،
+       يحرّك الماوس ولوحة المفاتيح، ثم يلتقط الشاشة مجددًا للتحقق من النتيجة.</p>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/mohamedeben-sys/miral-desk-agent/releases/latest/download/MiralDesk.exe">⬇ تحميل MiralDesk لويندوز</a>
+      <a class="btn ghost" href="https://github.com/mohamedeben-sys/miral-desk-agent/releases/latest/download/MiralDesk-Windows.zip">تحميل النسخة المضغوطة ZIP</a>
+      <a class="btn ghost" href="https://github.com/mohamedeben-sys/miral-desk-agent">الكود المصدري</a>
+    </div>
+    <p class="note">برنامج واحد بواجهة عربية سهلة. لا يحتاج تثبيت Python في نسخة ويندوز الجاهزة.</p>
+    <div class="loop">
+      <div>👁 يرى الشاشة</div><div>🧠 يفكّر</div><div>🖱 ينفّذ</div><div>✅ يتحقق</div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="card"><h3>سهل التثبيت</h3><p>حمّل ملفًا واحدًا وشغّله. الواجهة تفتح مباشرة دون أوامر أو إعدادات معقدة.</p></div>
+    <div class="card"><h3>سهل الربط</h3><p>اختر OpenAI أو Ollama المحلي المجاني، ضع اسم نموذج الرؤية والمفتاح، واضغط حفظ الربط.</p></div>
+    <div class="card"><h3>هدف واحد واضح</h3><p>اكتب ما تريد بالعربية، مثل: افتح المتصفح وابحث عن طقس الجزائر، ثم اضغط تشغيل.</p></div>
+    <div class="card safe"><h3>السلامة أولًا</h3><p>الوضع الافتراضي تجريبي لا يلمس الماوس. الحذف والدفع والإرسال والتثبيت تحتاج موافقتك دائمًا، والإيقاف الفوري بتحريك الماوس إلى زاوية الشاشة.</p></div>
+  </div>
+
+  <h2 id="install">التثبيت في 3 خطوات</h2>
+  <ol>
+    <li><b>حمّل</b> <code>MiralDesk.exe</code> من زر التحميل أعلاه.</li>
+    <li><b>شغّله</b> بنقرة مزدوجة. إن حذّرك Windows من ناشر غير معروف، اختر «مزيد من المعلومات» ثم «التشغيل على أي حال» بعد التأكد أن التحميل من هذا الموقع.</li>
+    <li><b>جرّب</b> أولًا بتفعيل «تجربة دون نموذج» حتى ترى الحلقة تعمل بأمان.</li>
+  </ol>
+
+  <h2 id="connect">ربط نموذج الرؤية</h2>
+  <p class="sub">من نافذة البرنامج اختر المزود، ثم ضع اسم نموذج رؤية ومفتاح API واضغط
+  «حفظ الربط». المفتاح يبقى على كمبيوترك فقط. مع Ollama المحلي تبقى لقطات
+  الشاشة على جهازك أيضًا. بعدها اكتب الهدف، وفعّل «تنفيذ حقيقي» فقط عندما
+  تكون جاهزًا، وسيطلب البرنامج موافقتك قبل كل خطوة.</p>
+
+  <h2>للمطورين</h2>
+  <p class="sub">الكود مفتوح المصدر بلغة Python ورخصة MIT. التشغيل من المصدر:</p>
+  <p><code>pip install -r requirements.txt</code></p>
+  <p><code>python -m miral_agent.gui</code></p>
+
+  <footer>
+    MiralDesk — مشروع Miral للتحكم الآمن في الكمبيوتر<br>
+    <a href="https://github.com/mohamedeben-sys/miral-desk-agent">المستودع على GitHub</a>
+  </footer>
+</div>
+</body>
+</html>
