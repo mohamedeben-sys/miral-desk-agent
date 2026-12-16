@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "miral-desk-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "MiralDesk: a safety-first computer-using agent (observe, think, act, verify)"
 requires-python = ">=3.11"
-dependencies = ["mss>=9.0", "Pillow>=10.0", "PyAutoGUI>=0.9.54"]
+dependencies = ["mss>=9.0", "Pillow>=10.0", "PyAutoGUI>=0.9.54", "uiautomation>=2.0; sys_platform == 'win32'"]
 
 [project.scripts]
 miral-desk = "miral_agent.cli:main"
