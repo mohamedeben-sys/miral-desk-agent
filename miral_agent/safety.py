@@ -18,7 +18,7 @@ def risk_reason(action: Action) -> str | None:
     """Return why an action needs confirmation, or None if it is low risk."""
     haystack = " ".join(
         [action.reason, action.text, action.app, action.summary, action.key,
-         "+".join(action.keys)]
+         action.url, action.path, "+".join(action.keys)]
     ).lower()
     if "+".join(k.lower() for k in action.keys) in BLOCKED_KEYS:
         return "اختصار نظام محظور"
@@ -27,11 +27,16 @@ def risk_reason(action: Action) -> str | None:
             return f"إجراء حساس يحتوي على: {word}"
     if action.type == "open_app":
         return "فتح برنامج"
+    if action.type == "open_url":
+        return "فتح رابط"
+    if action.type == "open_folder":
+        return "فتح مجلد"
     return None
 
 
 def needs_confirmation(action: Action, confirm_each: bool) -> str | None:
-    if action.type in {"done", "fail", "wait", "move"}:
+    if action.type in {"done", "fail", "wait", "move", "point", "inspect",
+                       "release_key", "release_mouse"}:
         return None
     reason = risk_reason(action)
     if reason:

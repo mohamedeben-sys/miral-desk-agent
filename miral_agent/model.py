@@ -1,30 +1,61 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.request
 
 from .actions import Action, parse_action
 from .capture import Screenshot
 from .config import Config
+from .secrets_store import redact
 
 SYSTEM_PROMPT = """You are MiralDesk, a careful computer-using agent.
 You see one screenshot and must choose exactly ONE next action toward the goal.
 Reply with a single JSON object only, no prose, using this schema:
-{"type":"click|double_click|right_click|move|type|key|hotkey|scroll|wait|open_app|done|fail",
+{"type":"click|double_click|right_click|middle_click|move|drag|point|inspect|click_element|type|key|hotkey|hold_key|release_key|hold_mouse|release_mouse|scroll|wait|open_app|open_url|open_folder|done|fail",
  "reason":"short reason in Arabic",
- "x":0,"y":0,            // 0..1000 relative coordinates, for point actions
+ "x":0,"y":0,            // 0..1000 relative coordinates
+ "x2":0,"y2":0,          // drag end, or inspect region corner
+ "element":3,            // for click_element: numbered UI element #N
  "text":"text to type",  // for type
- "key":"enter",          // for key
+ "key":"enter",          // for key/hold_key/release_key
  "keys":["ctrl","l"],    // for hotkey
  "amount":-5,            // for scroll, negative = down
  "seconds":1,            // for wait
  "app":"notepad",        // for open_app
+ "url":"https://...",    // for open_url
+ "path":"C:/Users",      // for open_folder
  "summary":"result"}     // for done/fail
-Rules: aim at the center of the target element. Never type passwords.
-Ask for confirmation through your reason before sending, deleting, paying,
-installing, or changing account settings. Use done only when the screenshot
-proves the goal is complete; use fail when it cannot be completed safely."""
+Rules: prefer click_element with a listed #N element when one matches the
+target; otherwise aim at the center of the target. Use inspect to zoom a
+small region before clicking something tiny. Use point to indicate without
+clicking. Never type passwords. Confirmation is requested automatically
+before sending, deleting, paying, installing, or changing account settings.
+Use done only when the screenshot proves the goal is complete; use fail when
+it cannot be completed safely."""
+
+
+def _headers(config: Config) -> dict:
+    return {"Content-Type": "application/json",
+            **({"Authorization": f"Bearer {config.api_key}"} if config.api_key else {})}
+
+
+def ping(config: Config, timeout: float = 15.0) -> tuple[bool, str]:
+    """Connection test: GET /models. Returns (ok, Arabic message)."""
+    request = urllib.request.Request(f"{config.base_url}/models",
+                                     headers=_headers(config), method="GET")
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            data = json.loads(response.read().decode("utf-8"))
+        ms = round((time.perf_counter() - started) * 1000)
+        models = [m.get("id", "") for m in data.get("data", [])][:5]
+        found = config.model in [m.get("id") for m in data.get("data", [])]
+        note = "النموذج المختار موجود" if found else "تنبيه: النموذج المختار غير ظاهر في القائمة"
+        return True, f"الاتصال ناجح ({ms}ms). {note}. نماذج متاحة: {', '.join(models) or '—'}"
+    except Exception as exc:
+        return False, "فشل الاتصال: " + redact(str(exc), config.api_key)
 
 
 class VisionModel:
@@ -38,37 +69,41 @@ class VisionModel:
             )
         self.config = config
 
-    def next_action(self, goal: str, shot: Screenshot, history: list[str]) -> Action:
+    def next_action(self, goal: str, shot: Screenshot, history: list[str],
+                    elements_text: str = "") -> Action:
         history_text = "\n".join(history[-8:]) or "(none yet)"
+        stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(shot.captured_at))
+        text = (f"Goal: {goal}\nScreenshot time: {stamp}\n"
+                f"Previous steps:\n{history_text}\n")
+        if elements_text:
+            text += elements_text + "\n"
+        text += "Choose the single next action as JSON."
         payload = {
             "model": self.config.model,
             "temperature": 0.1,
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": [
-                    {"type": "text", "text":
-                        f"Goal: {goal}\nPrevious steps:\n{history_text}\n"
-                        "Choose the single next action as JSON."},
-                    {"type": "image_url", "image_url": {
-                        "url": f"data:image/png;base64,{shot.base64_png}"}},
+                    {"type": "text", "text": text},
+                    {"type": "image_url", "image_url": {"url": shot.image_data_url}},
                 ]},
             ],
         }
         request = urllib.request.Request(
             f"{self.config.base_url}/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Content-Type": "application/json",
-                **({"Authorization": f"Bearer {self.config.api_key}"}
-                   if self.config.api_key else {}),
-            },
-            method="POST",
+            headers=_headers(self.config), method="POST",
         )
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
                 data = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", "replace")[:500]
+            raise RuntimeError("Model request failed: " +
+                               redact(f"HTTP {exc.code} {body}", self.config.api_key)) from exc
         except urllib.error.URLError as exc:
-            raise RuntimeError(f"Model request failed: {exc}") from exc
+            raise RuntimeError("Model request failed: " +
+                               redact(str(exc), self.config.api_key)) from exc
         content = data["choices"][0]["message"]["content"]
         return parse_action(content)
 
@@ -84,7 +119,8 @@ class MockModel:
         ]
         self._index = 0
 
-    def next_action(self, goal: str, shot: Screenshot, history: list[str]) -> Action:
+    def next_action(self, goal: str, shot: Screenshot, history: list[str],
+                    elements_text: str = "") -> Action:
         action = self._script[min(self._index, len(self._script) - 1)]
         self._index += 1
         return action
