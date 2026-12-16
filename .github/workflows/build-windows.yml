@@ -33,7 +33,7 @@ jobs:
       - name: Build MiralDesk.exe
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed
-          --name MiralDesk main_gui.py
+          --collect-all sounddevice --collect-all pyttsx3 --name MiralDesk main_gui.py
       - name: SHA256SUMS for exe (goes inside the zip)
         shell: pwsh
         run: |
