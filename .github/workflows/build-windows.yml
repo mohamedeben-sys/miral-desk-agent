@@ -1,0 +1,48 @@
+name: Build Windows program
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Build MiralDesk.exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed
+          --name MiralDesk main_gui.py
+      - name: Package zip
+        shell: pwsh
+        run: Compress-Archive -Path dist/MiralDesk.exe, README.md, LICENSE -DestinationPath MiralDesk-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MiralDesk-Windows
+          path: |
+            dist/MiralDesk.exe
+            MiralDesk-Windows.zip
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.2.0
+          name: MiralDesk v0.2.0
+          files: |
+            dist/MiralDesk.exe
+            MiralDesk-Windows.zip
+          generate_release_notes: true
