@@ -53,8 +53,16 @@ def by_name(name: str) -> Provider | None:
 
 
 def privacy_text(provider: Provider | None, base_url: str) -> str:
-    if provider and provider.local:
-        return "الخصوصية: النموذج محلي، لقطات الشاشة لا تغادر جهازك."
-    host = base_url.split("/")[2] if "://" in base_url and len(base_url.split("/")) > 2 else base_url
+    """Computed from the actual base_url in the field, not the preset:
+    editing the URL to a remote host must change this text immediately."""
+    from .config import LOCAL_HOSTS, base_url_host, validate_base_url
+    host = base_url_host(base_url)
+    if host in LOCAL_HOSTS:
+        return "الخصوصية: الرابط محلي، لقطات الشاشة لا تغادر جهازك."
+    try:
+        validate_base_url(base_url)
+    except ValueError as exc:
+        return f"⚠️ {exc}"
     return (f"الخصوصية: لقطة الشاشة والهدف يُرسلان إلى {host or 'مزود النموذج'} "
-            "في كل خطوة. مفتاح API يبقى مشفرًا على جهازك ولا يُرسل إلا للمزود.")
+            "في كل خطوة. مفتاح API محفوظ على جهازك (مشفر بـDPAPI على "
+            "ويندوز) ولا يُرسل إلا إلى هذا المضيف.")

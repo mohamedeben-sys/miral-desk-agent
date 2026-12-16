@@ -7,7 +7,7 @@ import urllib.request
 
 from .actions import Action, parse_action
 from .capture import Screenshot
-from .config import Config
+from .config import Config, validate_base_url
 from .secrets_store import redact
 
 SYSTEM_PROMPT = """You are MiralDesk, a careful computer-using agent.
@@ -36,6 +36,23 @@ Use done only when the screenshot proves the goal is complete; use fail when
 it cannot be completed safely."""
 
 
+MAX_RESPONSE_BYTES = 1_000_000
+
+
+def _read_json(response, api_key: str = "") -> dict:
+    raw = response.read(MAX_RESPONSE_BYTES + 1)
+    if len(raw) > MAX_RESPONSE_BYTES:
+        raise RuntimeError("رد المزود أكبر من الحد المسموح (1MB)")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise RuntimeError("رد المزود ليس JSON صالحًا: "
+                           + redact(str(exc), api_key)) from exc
+    if not isinstance(data, dict):
+        raise RuntimeError("رد المزود ليس كائن JSON")
+    return data
+
+
 def _headers(config: Config) -> dict:
     return {"Content-Type": "application/json",
             **({"Authorization": f"Bearer {config.api_key}"} if config.api_key else {})}
@@ -43,15 +60,23 @@ def _headers(config: Config) -> dict:
 
 def ping(config: Config, timeout: float = 15.0) -> tuple[bool, str]:
     """Connection test: GET /models. Returns (ok, Arabic message)."""
-    request = urllib.request.Request(f"{config.base_url}/models",
+    try:
+        base_url = validate_base_url(config.base_url)
+    except ValueError as exc:
+        return False, str(exc)
+    request = urllib.request.Request(f"{base_url}/models",
                                      headers=_headers(config), method="GET")
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8"))
+            data = _read_json(response, config.api_key)
         ms = round((time.perf_counter() - started) * 1000)
-        models = [m.get("id", "") for m in data.get("data", [])][:5]
-        found = config.model in [m.get("id") for m in data.get("data", [])]
+        entries = data.get("data")
+        if not isinstance(entries, list) or any(
+                not isinstance(m, dict) for m in entries):
+            return False, "رد المزود غير متوقع: قائمة نماذج غير صالحة"
+        models = [str(m.get("id", "")) for m in entries][:5]
+        found = config.model in [m.get("id") for m in entries]
         note = "النموذج المختار موجود" if found else "تنبيه: النموذج المختار غير ظاهر في القائمة"
         return True, f"الاتصال ناجح ({ms}ms). {note}. نماذج متاحة: {', '.join(models) or '—'}"
     except Exception as exc:
@@ -62,6 +87,7 @@ class VisionModel:
     """OpenAI-compatible chat-completions vision endpoint (stdlib HTTP)."""
 
     def __init__(self, config: Config):
+        validate_base_url(config.base_url)  # HTTPS except local; raises
         if not config.model:
             raise RuntimeError(
                 "Set MIRAL_MODEL to a vision model name, for example a "
@@ -96,7 +122,7 @@ class VisionModel:
         )
         try:
             with urllib.request.urlopen(request, timeout=120) as response:
-                data = json.loads(response.read().decode("utf-8"))
+                data = _read_json(response, self.config.api_key)
         except urllib.error.HTTPError as exc:
             body = exc.read().decode("utf-8", "replace")[:500]
             raise RuntimeError("Model request failed: " +
@@ -104,8 +130,20 @@ class VisionModel:
         except urllib.error.URLError as exc:
             raise RuntimeError("Model request failed: " +
                                redact(str(exc), self.config.api_key)) from exc
-        content = data["choices"][0]["message"]["content"]
-        return parse_action(content)
+        try:
+            choices = data["choices"]
+            content = choices[0]["message"]["content"]
+            if not isinstance(choices, list) or not choices \
+                    or not isinstance(content, str):
+                raise TypeError("choices/message/content غير صالحة")
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError("رد المزود غير متوقع البنية: "
+                               + redact(str(exc), self.config.api_key)) from exc
+        try:
+            return parse_action(content)
+        except ValueError as exc:
+            raise RuntimeError("إجراء النموذج غير صالح: "
+                               + redact(str(exc), self.config.api_key)) from exc
 
 
 class MockModel:

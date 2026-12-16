@@ -64,6 +64,16 @@ def _encode(image, width: int, height: int, left: int = 0, top: int = 0) -> Scre
                       frame_fingerprint(image), time.time(), left, top)
 
 
+def region_geometry(shot: Screenshot, x: int, y: int,
+                    x2: int, y2: int) -> tuple[int, int, int, int]:
+    """Absolute (width, height, left, top) of a normalized crop region."""
+    left = shot.left + round(min(x, x2) / 1000 * shot.width)
+    top = shot.top + round(min(y, y2) / 1000 * shot.height)
+    width = max(1, round(abs(x2 - x) / 1000 * shot.width))
+    height = max(1, round(abs(y2 - y) / 1000 * shot.height))
+    return width, height, left, top
+
+
 class ScreenCapture:
     """Capture a monitor (0 = all monitors) with mss, downscale, JPEG+PNG."""
 
@@ -93,18 +103,25 @@ class ScreenCapture:
         return _encode(image, width, height, left, top)
 
     def capture_region(self, x: int, y: int, x2: int, y2: int) -> Screenshot:
-        """Zoomed crop for inspect: normalized 0..1000 region, enlarged."""
+        """Zoomed crop for inspect: normalized 0..1000 region, enlarged.
+
+        The returned Screenshot carries the crop's own absolute geometry
+        (origin + real size), so a normalized point the model picks inside
+        the zoomed crop maps back to the right absolute pixel.
+        """
         shot = self.capture()
         from PIL import Image
         image = Image.open(io.BytesIO(shot.png_bytes))
         w, h = image.size
         box = (int(min(x, x2) / 1000 * w), int(min(y, y2) / 1000 * h),
-               int(max(x, x2) / 1000 * w), int(max(y, y2) / 1000 * h))
+               max(int(min(x, x2) / 1000 * w) + 1, int(max(x, x2) / 1000 * w)),
+               max(int(min(y, y2) / 1000 * h) + 1, int(max(y, y2) / 1000 * h)))
         crop = image.crop(box)
         if crop.width and crop.width < 800:
             scale = min(4, max(1, 800 // crop.width))
             crop = crop.resize((crop.width * scale, crop.height * scale))
-        return _encode(crop, shot.width, shot.height, shot.left, shot.top)
+        width, height, left, top = region_geometry(shot, x, y, x2, y2)
+        return _encode(crop, width, height, left, top)
 
 
 class MockCapture:

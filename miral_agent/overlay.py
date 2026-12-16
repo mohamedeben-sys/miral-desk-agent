@@ -50,12 +50,23 @@ def countdown_confirm(root, title: str, text: str, seconds: int = 10) -> bool:
     label.pack()
     row = ttk.Frame(win, padding=16)
     row.pack()
-    ttk.Button(row, text="تنفيذ", command=lambda: _close(True)).pack(side="left", padx=6)
-    ttk.Button(row, text="إلغاء", command=lambda: _close(False)).pack(side="left", padx=6)
+    execute_btn = ttk.Button(row, text="تنفيذ", command=lambda: _close(True))
+    execute_btn.pack(side="left", padx=6)
+    cancel_btn = ttk.Button(row, text="إلغاء", command=lambda: _close(False))
+    cancel_btn.pack(side="left", padx=6)
 
     def _close(ok: bool):
         result["ok"] = ok
         win.destroy()
+
+    # Execute is never the default: Cancel takes focus, Enter/Escape
+    # cancel, and Enter on the Execute button itself does not approve —
+    # only an explicit mouse click on it does.
+    cancel_btn.focus_set()
+    win.bind("<Return>", lambda _e: _close(False))
+    win.bind("<Escape>", lambda _e: _close(False))
+    execute_btn.bind("<Return>", lambda _e: "break")
+    win.protocol("WM_DELETE_WINDOW", lambda: _close(False))
 
     remaining = [seconds]
 

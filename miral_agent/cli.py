@@ -10,7 +10,9 @@ from . import __version__
 from .actions import Action
 from .agent import Agent
 from .capture import MockCapture, ScreenCapture
-from .config import Config, load_saved_config, runs_root
+from .config import (Config, base_url_host, load_saved_config,
+                     runs_root, validate_base_url)
+from .secrets_store import redact
 from .executor import DryRunExecutor, RealExecutor
 from .model import MockModel, VisionModel, ping
 from .runlog import latest_run_dir, replay_table
@@ -33,9 +35,16 @@ def _doctor(do_ping: bool = False) -> int:
     uia = importlib.util.find_spec("uiautomation") is not None
     print(f"  {'✓' if uia else '○'} uiautomation (اختياري، عناصر مرقمة على Windows)")
     config = load_saved_config()
+    if config.warning:
+        print(f"  ⚠️ {config.warning}")
+    try:
+        validate_base_url(config.base_url)
+    except ValueError as exc:
+        print(f"  ⚠️ {exc}")
+        ok = False
     print(f"  النموذج: {config.model or '(غير مضبوط: عيّن MIRAL_MODEL أو احفظ الربط من الواجهة)'}")
     print(f"  نقطة الاتصال: {config.base_url}")
-    print(f"  مفتاح API: {'موجود (مشفر عند الحفظ)' if config.api_key else 'غير موجود (قد لا يلزم محليًا)'}")
+    print(f"  مفتاح API: {'موجود (مشفر بـDPAPI على ويندوز عند الحفظ)' if config.api_key else 'غير موجود (قد لا يلزم محليًا)'}")
     print(f"  سجلات التشغيل: {runs_root()}")
     if not ok:
         print("ثبّت الاعتماديات: pip install -r requirements.txt")
@@ -68,10 +77,13 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--confirm-each", action="store_true",
                      help="طلب الموافقة قبل كل خطوة في الوضع الحقيقي")
     run.add_argument("--auto", action="store_true",
-                     help="عدم تأكيد الخطوات منخفضة الخطورة (الحساسة تُؤكَّد دائمًا)")
+                     help="عدم تأكيد الخطوات منخفضة الخطورة؛ النقر والاختصارات "
+                   "الخطرة والحساسة المكتشفة بالكلمات تُؤكَّد دائمًا")
     run.add_argument("--max-steps", type=int, default=None)
     run.add_argument("--model", default=None)
     run.add_argument("--base-url", default=None)
+    run.add_argument("--no-screenshots", action="store_true",
+                     help="عدم حفظ لقطات الشاشة في سجل التشغيل")
     run.add_argument("--monitor", type=int, default=None,
                      help="رقم الشاشة (0 = كل الشاشات، 1 = الأساسية)")
     args = parser.parse_args(argv)
@@ -87,10 +99,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     config = load_saved_config()
+    if config.warning:
+        print(f"⚠️ {config.warning}")
+    saved_host = base_url_host(config.base_url)
     if args.model:
         config.model = args.model
     if args.base_url:
         config.base_url = args.base_url.rstrip("/")
+        new_host = base_url_host(config.base_url)
+        if saved_host and new_host != saved_host:
+            print(f"⚠️ تغيّر مضيف المزود من {saved_host} إلى {new_host}: "
+                  "اللقطات والمفتاح سيُرسلان إلى المضيف الجديد.")
+    try:
+        config.base_url = validate_base_url(config.base_url)
+    except ValueError as exc:
+        print(f"خطأ: {exc}")
+        return 2
+    if args.no_screenshots:
+        config.save_screenshots = False
     if args.monitor is not None:
         config.monitor = args.monitor
     max_steps = args.max_steps or config.max_steps
@@ -102,20 +128,24 @@ def main(argv: list[str] | None = None) -> int:
         model = VisionModel(config)
     executor = RealExecutor() if args.live else DryRunExecutor()
     if args.live and not args.mock:
-        print("وضع حقيقي: حرّك الماوس إلى زاوية الشاشة للإيقاف الفوري، أو Ctrl+C. "
-              "إن حرّكت الماوس بنفسك أثناء العمل يتوقف الوكيل.")
+        print("وضع حقيقي: Esc مرتين (أي نافذة على ويندوز) أو زاوية الشاشة "
+              "أو Ctrl+C للإيقاف الفوري. إن حرّكت الماوس بنفسك يتوقف الوكيل.")
     run_dir = runs_root() / datetime.now().strftime("%Y%m%d-%H%M%S")
     agent = Agent(
         capture, model, executor, max_steps=max_steps,
         confirm_each=args.confirm_each or (args.live and not args.auto),
         confirm=_confirm, run_dir=run_dir, step_delay=config.step_delay,
         change_wait_seconds=config.change_wait_seconds, live=args.live,
+        save_screenshots=config.save_screenshots,
     )
     try:
         result = agent.run(args.goal)
     except KeyboardInterrupt:
         print("\nأوقف المستخدم الوكيل.")
         return 130
+    except Exception as exc:
+        print(f"\nخطأ: {redact(str(exc), config.api_key)}")
+        return 1
     print(f"\nالنتيجة: {result.status} — {result.summary}")
     print(f"سجل التشغيل ولقطات الشاشة: {run_dir}")
     return 0 if result.status == "done" else 1

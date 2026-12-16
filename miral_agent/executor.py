@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .actions import Action, to_pixels
 from .control import MouseTakeoverDetector
+from .instant import resolve_app_name
+from .safety import validate_open_target
 
 CLICK_ACTIONS = {"click", "double_click", "right_click", "middle_click",
                  "drag", "click_element", "hold_mouse", "point"}
@@ -17,10 +19,17 @@ CLICK_ACTIONS = {"click", "double_click", "right_click", "middle_click",
 class DryRunExecutor:
     """Records actions without touching the real mouse or keyboard."""
 
-    def __init__(self, width: int = 1920, height: int = 1080):
+    def __init__(self, width: int = 1920, height: int = 1080,
+                 left: int = 0, top: int = 0):
         self.width, self.height = width, height
+        self.left, self.top = left, top
         self.executed: list[Action] = []
         self.detector = MouseTakeoverDetector()
+
+    def set_capture_region(self, width: int, height: int,
+                           left: int = 0, top: int = 0) -> None:
+        """Geometry of the screenshot the model is looking at."""
+        self.width, self.height, self.left, self.top = width, height, left, top
 
     def screen_size(self) -> tuple[int, int]:
         return self.width, self.height
@@ -31,7 +40,8 @@ class DryRunExecutor:
     def execute(self, action: Action) -> str:
         self.executed.append(action)
         if action.x is not None and action.y is not None:
-            px, py = to_pixels(action.x, action.y, self.width, self.height)
+            px, py = to_pixels(action.x, action.y, self.width, self.height,
+                               self.left, self.top)
             self.detector.note_agent_position(px, py)
             return f"[dry-run] {action.type} at pixel ({px}, {py})"
         return f"[dry-run] {action.type}"
@@ -55,6 +65,19 @@ class RealExecutor:
         self.elements = elements or []   # last UIA enumeration (#N)
         self.detector = MouseTakeoverDetector()
         self._held_keys: set[str] = set()
+        # Geometry (width, height, left, top) of the captured region the
+        # model's normalized coordinates refer to; None = primary screen.
+        self._region: tuple[int, int, int, int] | None = None
+
+    def set_capture_region(self, width: int, height: int,
+                           left: int = 0, top: int = 0) -> None:
+        self._region = (int(width), int(height), int(left), int(top))
+
+    def _geometry(self) -> tuple[int, int, int, int]:
+        if self._region is not None:
+            return self._region
+        width, height = self.screen_size()
+        return width, height, 0, 0
 
     def screen_size(self) -> tuple[int, int]:
         size = self.gui.size()
@@ -77,10 +100,10 @@ class RealExecutor:
 
     def execute(self, action: Action) -> str:
         gui = self.gui
-        width, height = self.screen_size()
+        width, height, left, top = self._geometry()
         point = None
         if action.x is not None and action.y is not None:
-            point = to_pixels(action.x, action.y, width, height)
+            point = to_pixels(action.x, action.y, width, height, left, top)
         kind = action.type
         if kind in CLICK_ACTIONS and point:
             self._mark(point)
@@ -95,7 +118,7 @@ class RealExecutor:
         elif kind == "middle_click":
             gui.middleClick(*point)
         elif kind == "drag":
-            end = to_pixels(action.x2, action.y2, width, height)
+            end = to_pixels(action.x2, action.y2, width, height, left, top)
             gui.moveTo(*point, duration=0.2)
             gui.dragTo(*end, duration=0.6, button="left")
             point = end
@@ -127,10 +150,12 @@ class RealExecutor:
         elif kind == "inspect":
             pass  # handled by the agent loop (zoomed screenshot next step)
         elif kind == "open_app":
-            self._open_app(action.app)
+            validate_open_target(action)
+            self._open_app(resolve_app_name(action.app))
         elif kind == "open_url":
             webbrowser.open(action.url)
         elif kind == "open_folder":
+            validate_open_target(action)
             self._open_folder(action.path)
         elif kind in {"done", "fail"}:
             pass

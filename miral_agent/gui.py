@@ -11,13 +11,15 @@ from . import __version__
 from .actions import Action
 from .agent import Agent
 from .capture import MockCapture, ScreenCapture
-from .config import Config, load_saved_config, runs_root, save_config
+from .config import (Config, base_url_host, load_saved_config,
+                     runs_root, save_config, validate_base_url)
 from .control import AgentControl
 from .executor import DryRunExecutor, RealExecutor
 from .model import MockModel, VisionModel, ping
 from .overlay import countdown_confirm, show_marker
 from .providers import by_name, privacy_text, provider_names
 from .safety import risk_reason
+from .secrets_store import redact
 
 
 class MiralDeskApp:
@@ -43,6 +45,8 @@ class MiralDeskApp:
         self.goal = tk.StringVar()
         self.live = tk.BooleanVar(value=False)
         self.mock = tk.BooleanVar(value=False)
+        self.save_shots = tk.BooleanVar(value=config.save_screenshots)
+        self._saved_host = base_url_host(config.base_url)
         self.privacy = tk.StringVar()
 
         grid = ttk.Frame(frame)
@@ -52,7 +56,7 @@ class MiralDeskApp:
                                            values=provider_names(), state="readonly")),
             ("رابط الاتصال", ttk.Entry(grid, textvariable=self.base_url)),
             ("اسم نموذج الرؤية", ttk.Entry(grid, textvariable=self.model)),
-            ("مفتاح API (مشفر على جهازك)", ttk.Entry(grid, textvariable=self.api_key, show="•")),
+            ("مفتاح API (مشفر بـDPAPI على ويندوز)", ttk.Entry(grid, textvariable=self.api_key, show="•")),
             ("الهدف", ttk.Entry(grid, textvariable=self.goal)),
         ]
         for i, (label, widget) in enumerate(rows):
@@ -60,6 +64,8 @@ class MiralDeskApp:
             widget.grid(row=i, column=1, sticky="ew", pady=4)
         grid.columnconfigure(1, weight=1)
         rows[0][1].bind("<<ComboboxSelected>>", self._apply_preset)
+        # Privacy text follows the actual URL field as it is edited.
+        self.base_url.trace_add("write", lambda *_: self._refresh_privacy())
         ttk.Label(frame, textvariable=self.privacy, wraplength=720,
                   foreground="#555").pack(anchor="w", pady=(6, 0))
         self._refresh_privacy()
@@ -69,7 +75,9 @@ class MiralDeskApp:
         ttk.Checkbutton(options, text="تنفيذ حقيقي للماوس ولوحة المفاتيح",
                         variable=self.live).pack(side="left", padx=(0, 16))
         ttk.Checkbutton(options, text="تجربة دون نموذج (Mock)",
-                        variable=self.mock).pack(side="left")
+                        variable=self.mock).pack(side="left", padx=(0, 16))
+        ttk.Checkbutton(options, text="حفظ لقطات التشغيل (آخر 10)",
+                        variable=self.save_shots).pack(side="left")
 
         buttons = ttk.Frame(frame)
         buttons.pack(fill="x", pady=(0, 10))
@@ -83,12 +91,14 @@ class MiralDeskApp:
         self.stop_button.pack(side="left", padx=(0, 8))
         ttk.Button(buttons, text="💾 حفظ الربط", command=self._save).pack(side="left", padx=(0, 8))
         ttk.Button(buttons, text="🔌 اختبار الاتصال", command=self._test).pack(side="left")
-        ttk.Label(buttons, text="Esc مرتين أو زاوية الشاشة: إيقاف فوري").pack(side="right")
+        ttk.Label(buttons, text="Esc مرتين (أي نافذة على ويندوز) أو زاوية الشاشة: إيقاف فوري").pack(side="right")
 
         self.log_box = scrolledtext.ScrolledText(frame, height=16, wrap="word")
         self.log_box.pack(fill="both", expand=True)
         self._log("جاهز. جرّب أولًا وضع Mock أو الوضع التجريبي. أوامر فورية بلا نموذج: "
-                  "مرر لأسفل، اكتب مرحبا، افتح notepad…")
+                  "مرر لأسفل، اكتب مرحبا، افتح المفكرة…")
+        if config.warning:
+            self._log("⚠️ " + config.warning)
         self.root.after(150, self._drain_log)
 
     # -- presets / privacy ------------------------------------------------
@@ -107,17 +117,49 @@ class MiralDeskApp:
         self.privacy.set(privacy_text(by_name(self.preset.get()), self.base_url.get()))
 
     def _config(self) -> Config:
+        # UI thread only: reads Tk variables.
         return Config(base_url=self.base_url.get().strip().rstrip("/"),
                       api_key=self.api_key.get().strip(),
-                      model=self.model.get().strip())
+                      model=self.model.get().strip(),
+                      save_screenshots=self.save_shots.get())
+
+    def _checked_config(self) -> Config | None:
+        """Validate URL + warn on host change. UI thread only."""
+        config = self._config()
+        try:
+            config.base_url = validate_base_url(config.base_url)
+        except ValueError as exc:
+            messagebox.showerror("MiralDesk", str(exc))
+            return None
+        host = base_url_host(config.base_url)
+        if self._saved_host and host != self._saved_host:
+            if not messagebox.askyesno(
+                    "تغيّر مضيف المزود", default="no",
+                    message=f"تغيّر مضيف المزود من {self._saved_host} إلى {host}.\n"
+                            "لقطات الشاشة ومفتاح API سيُرسلان إلى المضيف "
+                            "الجديد. متابعة؟"):
+                return None
+        return config
 
     def _save(self):
-        save_config(self._config())
+        config = self._checked_config()
+        if config is None:
+            return
+        try:
+            save_config(config)
+        except Exception as exc:
+            messagebox.showerror("MiralDesk", redact(str(exc), config.api_key))
+            return
+        self._saved_host = base_url_host(config.base_url)
         self._refresh_privacy()
-        messagebox.showinfo("MiralDesk", "حُفظ الربط مشفرًا على هذا الكمبيوتر فقط.")
+        messagebox.showinfo("MiralDesk",
+                            "حُفظ الربط على هذا الكمبيوتر فقط "
+                            "(المفتاح مشفر بـDPAPI على ويندوز).")
 
     def _test(self):
-        config = self._config()
+        config = self._checked_config()
+        if config is None:
+            return
         self._log("أختبر الاتصال بالمزود…")
 
         def work():
@@ -159,34 +201,50 @@ class MiralDeskApp:
 
     def _confirm(self, action: Action, why: str) -> bool:
         answer: queue.Queue[bool] = queue.Queue()
-        sensitive = risk_reason(action) is not None
-        text = f"{why}\n\n{action.type}: {action.reason}"
-        if sensitive:
-            self.root.after(0, lambda: answer.put(
-                countdown_confirm(self.root, "موافقة لازمة — إجراء حساس", text, 10)))
-        else:
-            self.root.after(0, lambda: answer.put(messagebox.askyesno(
-                "موافقة لازمة", text + "\n\nتنفيذ؟")))
+        sensitive = risk_reason(action) is not None or "حساس" in why \
+            or "خطر" in why or "محظور" in why
+        text = why   # reason + summary from actual fields (agent-built)
+        def ask():
+            try:
+                if sensitive:
+                    answer.put(countdown_confirm(
+                        self.root, "موافقة لازمة — إجراء حساس", text, 10))
+                else:
+                    answer.put(messagebox.askyesno(
+                        "موافقة لازمة", text + "\n\nتنفيذ؟", default="no"))
+            except Exception:
+                answer.put(False)   # dialog failure = refuse, never hang
+        self.root.after(0, ask)
         return answer.get()
 
     def _run(self):
+        # Read every Tk value here, on the UI thread, then hand plain
+        # values to the worker thread.
         goal = self.goal.get().strip() or "هدف تجريبي"
-        config = self._config()
-        save_config(config)
+        config = self._checked_config()
+        if config is None:
+            return
+        live, mock = self.live.get(), self.mock.get()
+        try:
+            save_config(config)
+            self._saved_host = base_url_host(config.base_url)
+        except Exception as exc:
+            messagebox.showerror("MiralDesk", redact(str(exc), config.api_key))
+            return
         self.control = AgentControl()
         self.run_button.configure(state="disabled")
         self.pause_button.configure(state="normal", text="⏸ إيقاف مؤقت")
         self.stop_button.configure(state="normal")
-        threading.Thread(target=self._worker, args=(goal, config), daemon=True).start()
+        threading.Thread(target=self._worker,
+                         args=(goal, config, live, mock), daemon=True).start()
 
-    def _worker(self, goal: str, config: Config):
+    def _worker(self, goal: str, config: Config, live: bool, mock: bool):
         try:
-            if self.mock.get():
+            if mock:
                 capture, model = MockCapture(), MockModel()
             else:
                 capture = ScreenCapture(config.screenshot_max_width, config.monitor)
                 model = VisionModel(config)
-            live = self.live.get()
             executor = RealExecutor(marker=self._marker) if live else DryRunExecutor()
             run_dir = runs_root() / datetime.now().strftime("%Y%m%d-%H%M%S")
             agent = Agent(capture, model, executor,
@@ -194,12 +252,13 @@ class MiralDeskApp:
                           log=self._log, run_dir=run_dir,
                           step_delay=config.step_delay, control=self.control,
                           change_wait_seconds=config.change_wait_seconds,
-                          live=live)
+                          live=live,
+                          save_screenshots=config.save_screenshots)
             result = agent.run(goal)
             self._log(f"\nالنتيجة: {result.status} — {result.summary}")
             self._log(f"سجل التشغيل: {run_dir}")
         except Exception as exc:
-            self._log(f"\nخطأ: {exc}")
+            self._log(f"\nخطأ: {redact(str(exc), config.api_key)}")
         finally:
             def reset():
                 self.run_button.configure(state="normal")

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -23,12 +24,22 @@ class RunLog:
         self.path = (run_dir / "steps.jsonl") if run_dir else None
         if self.path:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            if os.name != "nt":
+                try:
+                    self.path.parent.chmod(0o700)
+                except OSError:
+                    pass
 
     def write(self, record: dict) -> None:
         if not self.path:
             return
         with self.path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        if os.name != "nt":
+            try:
+                self.path.chmod(0o600)
+            except OSError:
+                pass
 
 
 def latest_run_dir(runs_root: Path) -> Path | None:
